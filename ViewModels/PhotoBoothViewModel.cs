@@ -129,6 +129,8 @@ namespace ChanoPhotoBooth.ViewModels
             {
                 _selectedDesign = value;
                 OnPropertyChanged();
+                UpdatePreview();
+                CommandManager.InvalidateRequerySuggested();
             }
         }
 
@@ -231,7 +233,9 @@ namespace ChanoPhotoBooth.ViewModels
         {
             var designs = _designService.LoadDesigns(SelectedFormat);
             AvailableDesigns = new ObservableCollection<Design>(designs);
-            
+
+            SelectedDesign = AvailableDesigns.FirstOrDefault();
+
             // Trigger preview update when designs are loaded
             if (CurrentScreen == ScreenType.PhotoSelection)
             {
@@ -245,10 +249,11 @@ namespace ChanoPhotoBooth.ViewModels
             {
                 // Ensure camera is initialized before starting
                 await EnsureInitializedAsync();
-                
+
                 _currentSession = new PhotoSession();
                 CurrentPhotoIndex = 0;
                 SelectedSlotIndex = -1;
+                SelectedDesign = AvailableDesigns.FirstOrDefault();
                 CurrentScreen = ScreenType.LivePreview;
                 StartPhotoCaptureSequence();
             }
@@ -432,37 +437,40 @@ namespace ChanoPhotoBooth.ViewModels
                 _currentSession.SelectedPhotoIndices.Add(photoIndex);
             }
             OnPropertyChanged(nameof(SelectedIndices));
+            CommandManager.InvalidateRequerySuggested();
             UpdatePreview();
         }
 
         public void SelectSlotForReplacement(int slotIndex)
         {
-            if (SelectedSlotIndex == slotIndex)
+            if (slotIndex < 0)
             {
-                // If clicking the same slot, clear it
-                if (slotIndex < _currentSession.SelectedPhotoIndices.Count)
-                {
-                    _currentSession.SelectedPhotoIndices.RemoveAt(slotIndex);
-                    OnPropertyChanged(nameof(SelectedIndices));
-                    UpdatePreview();
-                }
-                SelectedSlotIndex = -1;
+                return;
             }
-            else
+
+            if (slotIndex < _currentSession.SelectedPhotoIndices.Count)
             {
+                // Remove the photo from this slot and allow reselection
+                _currentSession.SelectedPhotoIndices.RemoveAt(slotIndex);
                 SelectedSlotIndex = slotIndex;
+                OnPropertyChanged(nameof(SelectedIndices));
+                CommandManager.InvalidateRequerySuggested();
+                UpdatePreview();
+                return;
             }
+
+            SelectedSlotIndex = slotIndex;
         }
 
         private void UpdatePreview()
         {
             // Generate preview if we have a default design
-            if (_availableDesigns.Count > 0)
+            var previewDesign = SelectedDesign ?? _availableDesigns.FirstOrDefault();
+            if (previewDesign != null)
             {
-                var defaultDesign = _availableDesigns[0];
                 try
                 {
-                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, defaultDesign);
+                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, previewDesign);
                     if (!string.IsNullOrEmpty(previewPath))
                     {
                         OnPropertyChanged(nameof(PreviewImagePath));
@@ -492,12 +500,12 @@ namespace ChanoPhotoBooth.ViewModels
         private void ConfirmSelection()
         {
             // Generate initial preview before going to design selection
-            if (_availableDesigns.Count > 0)
+            var previewDesign = SelectedDesign ?? _availableDesigns.FirstOrDefault();
+            if (previewDesign != null)
             {
-                var defaultDesign = _availableDesigns[0];
                 try
                 {
-                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, defaultDesign);
+                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, previewDesign);
                     if (!string.IsNullOrEmpty(previewPath))
                     {
                         OnPropertyChanged(nameof(PreviewImagePath));
