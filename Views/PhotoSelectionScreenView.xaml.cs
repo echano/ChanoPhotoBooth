@@ -25,10 +25,11 @@ namespace ChanoPhotoBooth.Views
 
         private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(_viewModel.SelectedIndices) || 
+            if (e.PropertyName == nameof(_viewModel.SelectedIndices) ||
                 e.PropertyName == nameof(_viewModel.SelectedSlotIndex) ||
                 e.PropertyName == nameof(_viewModel.CapturedPhotos) ||
-                e.PropertyName == nameof(_viewModel.PreviewImagePath))
+                e.PropertyName == nameof(_viewModel.PreviewImagePath) ||
+                e.PropertyName == nameof(_viewModel.SelectedDesign))
             {
                 UpdateSlotDisplay();
                 UpdatePhotoDisplay();
