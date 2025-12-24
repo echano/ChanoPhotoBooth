@@ -9,8 +9,8 @@
         </Grid.ColumnDefinitions>
         
         <!-- Left: Preview showing final product layout with design template -->
-        <Border Grid.Column="0" 
-                Background="White" 
+        <Border Grid.Column="0"
+                Background="White"
                 Margin="20"
                 BorderBrush="#FFBDC3C7"
                 BorderThickness="2">
@@ -90,62 +90,68 @@
                     </Grid.ColumnDefinitions>
                     
                     <!-- Row 1 -->
-                    <Border Grid.Row="0" Grid.Column="0" 
-                            Margin="10" 
-                            BorderBrush="#FFBDC3C7" 
+                    <Border Grid.Row="0" Grid.Column="0"
+                            Margin="10"
+                            BorderBrush="#FFBDC3C7"
                             BorderThickness="2"
+                            Background="Transparent"
                             MouseDown="Photo_MouseDown"
                             Tag="0">
-                        <Image x:Name="Photo1" 
+                        <Image x:Name="Photo1"
                                Stretch="UniformToFill"/>
                     </Border>
                     
-                    <Border Grid.Row="0" Grid.Column="1" 
-                            Margin="10" 
-                            BorderBrush="#FFBDC3C7" 
+                    <Border Grid.Row="0" Grid.Column="1"
+                            Margin="10"
+                            BorderBrush="#FFBDC3C7"
                             BorderThickness="2"
+                            Background="Transparent"
                             MouseDown="Photo_MouseDown"
                             Tag="1">
-                        <Image x:Name="Photo2" 
+                        <Image x:Name="Photo2"
                                Stretch="UniformToFill"/>
                     </Border>
                     
                     <!-- Row 2 -->
-                    <Border Grid.Row="1" Grid.Column="0" 
-                            Margin="10" 
-                            BorderBrush="#FFBDC3C7" 
+                    <Border Grid.Row="1" Grid.Column="0"
+                            Margin="10"
+                            BorderBrush="#FFBDC3C7"
                             BorderThickness="2"
+                            Background="Transparent"
                             MouseDown="Photo_MouseDown"
                             Tag="2">
-                        <Image x:Name="Photo3" 
+                        <Image x:Name="Photo3"
                                Stretch="UniformToFill"/>
                     </Border>
                     
-                    <Border Grid.Row="1" Grid.Column="1" 
-                            Margin="10" 
-                            BorderBrush="#FFBDC3C7" 
+                    <Border Grid.Row="1" Grid.Column="1"
+                            Margin="10"
+                            BorderBrush="#FFBDC3C7"
                             BorderThickness="2"
+                            Background="Transparent"
                             MouseDown="Photo_MouseDown"
                             Tag="3">
-                        <Image x:Name="Photo4" 
+                        <Image x:Name="Photo4"
                                Stretch="UniformToFill"/>
                     </Border>
                     
                     <!-- Row 3 -->
-                    <Border Grid.Row="2" Grid.Column="0" 
-                            Margin="10" 
-                            BorderBrush="#FFBDC3C7" 
+                    <Border Grid.Row="2" Grid.Column="0"
+                            Margin="10"
+                            BorderBrush="#FFBDC3C7"
                             BorderThickness="2"
+                            Background="Transparent"
                             MouseDown="Photo_MouseDown"
                             Tag="4">
-                        <Image x:Name="Photo5" 
+                        <Image x:Name="Photo5"
                                Stretch="UniformToFill"/>
                     </Border>
                     
-                    <Border Grid.Row="2" Grid.Column="1" 
-                            Margin="10" 
-                            BorderBrush="#FFBDC3C7" 
+                    <Border Grid.Row="2" Grid.Column="1"
+                            Margin="10"
+                            BorderBrush="#FFBDC3C7"
                             BorderThickness="2"
+                            Background="Transparent"
                             MouseDown="Photo_MouseDown"
                             Tag="5">
                         <Image x:Name="Photo6" 

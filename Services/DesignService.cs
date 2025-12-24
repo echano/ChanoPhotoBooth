@@ -1,5 +1,6 @@
 using ChanoPhotoBooth.Models;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,7 +21,12 @@ namespace ChanoPhotoBooth.Services
         public List<Design> LoadDesigns(string format)
         {
             var designs = new List<Design>();
-            
+
+            if (!Directory.Exists(_designsFolder))
+            {
+                Directory.CreateDirectory(_designsFolder);
+            }
+
             if (!Directory.Exists(_designsFolder))
                 return designs;
 
@@ -80,7 +86,40 @@ namespace ChanoPhotoBooth.Services
                 }
             }
 
+            if (!designs.Any())
+            {
+                var fallback = CreateDefaultDesign(format);
+                EnsureDefaults(fallback);
+                designs.Add(fallback);
+            }
+
             return designs;
+        }
+
+        private Design CreateDefaultDesign(string format)
+        {
+            var targetSize = format == "2x6"
+                ? new Size(600, 1800)
+                : new Size(1200, 1800);
+
+            var defaultName = $"Default_{format}";
+            var fileName = Path.Combine(_designsFolder, defaultName + ".png");
+
+            if (!File.Exists(fileName))
+            {
+                using var canvas = new Image<Rgba32>(targetSize.Width, targetSize.Height, Color.White);
+                canvas.Save(fileName);
+            }
+
+            return new Design
+            {
+                Name = defaultName,
+                FilePath = fileName,
+                Format = format,
+                OutputWidth = targetSize.Width,
+                OutputHeight = targetSize.Height,
+                Slots = BuildDefaultSlots(targetSize.Width, targetSize.Height)
+            };
         }
 
         private void EnsureDefaults(Design design)
