@@ -36,10 +36,11 @@
                         Background="#FFF5F5F5"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center">
-                    <Image x:Name="PreviewImage" 
+                    <Image x:Name="PreviewImage"
                            Stretch="Uniform"
                            MaxWidth="600"
-                           MaxHeight="900"/>
+                           MaxHeight="900"
+                           MouseDown="PreviewImage_MouseDown"/>
                 </Border>
                 
                 <TextBlock Grid.Row="2"
