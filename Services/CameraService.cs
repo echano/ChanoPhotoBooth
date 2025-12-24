@@ -728,8 +728,10 @@ namespace ChanoPhotoBooth.Services
                 // Keep delegates alive again before waiting
                 KeepDelegatesAlive();
 
-                // Wait for download event (with timeout)
-                Logger.Log("[Capture] Waiting for download event (timeout: 8 seconds)...");
+                // Wait briefly for the download event; keep timeout short so the
+                // flow returns to the next countdown quickly even if the event
+                // never arrives.
+                Logger.Log("[Capture] Waiting for download event (timeout: 2 seconds)...");
                 Logger.Log($"[Capture] Semaphore state before wait - Count: {_downloadSemaphore.CurrentCount}, PendingItem: {_pendingDownloadItem}");
                 
                 // CRITICAL: Use async wait that allows Windows message loop to process events
@@ -739,7 +741,7 @@ namespace ChanoPhotoBooth.Services
                 try
                 {
                     // Use WaitAsync with timeout - this allows the UI thread to continue processing messages
-                    downloadStarted = await _downloadSemaphore.WaitAsync(TimeSpan.FromSeconds(8));
+                    downloadStarted = await _downloadSemaphore.WaitAsync(TimeSpan.FromSeconds(2));
                     Logger.Log($"[Capture] Semaphore wait completed. Result: {downloadStarted}");
                 }
                 catch (Exception semEx)
