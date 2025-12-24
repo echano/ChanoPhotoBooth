@@ -129,6 +129,8 @@ namespace ChanoPhotoBooth.ViewModels
             {
                 _selectedDesign = value;
                 OnPropertyChanged();
+                UpdatePreview();
+                CommandManager.InvalidateRequerySuggested();
             }
         }
 
@@ -231,7 +233,12 @@ namespace ChanoPhotoBooth.ViewModels
         {
             var designs = _designService.LoadDesigns(SelectedFormat);
             AvailableDesigns = new ObservableCollection<Design>(designs);
-            
+
+            if (SelectedDesign == null && AvailableDesigns.Count > 0)
+            {
+                SelectedDesign = AvailableDesigns[0];
+            }
+
             // Trigger preview update when designs are loaded
             if (CurrentScreen == ScreenType.PhotoSelection)
             {
@@ -432,6 +439,7 @@ namespace ChanoPhotoBooth.ViewModels
                 _currentSession.SelectedPhotoIndices.Add(photoIndex);
             }
             OnPropertyChanged(nameof(SelectedIndices));
+            CommandManager.InvalidateRequerySuggested();
             UpdatePreview();
         }
 
@@ -444,6 +452,7 @@ namespace ChanoPhotoBooth.ViewModels
                 {
                     _currentSession.SelectedPhotoIndices.RemoveAt(slotIndex);
                     OnPropertyChanged(nameof(SelectedIndices));
+                    CommandManager.InvalidateRequerySuggested();
                     UpdatePreview();
                 }
                 SelectedSlotIndex = -1;
@@ -457,12 +466,12 @@ namespace ChanoPhotoBooth.ViewModels
         private void UpdatePreview()
         {
             // Generate preview if we have a default design
-            if (_availableDesigns.Count > 0)
+            var previewDesign = SelectedDesign ?? _availableDesigns.FirstOrDefault();
+            if (previewDesign != null)
             {
-                var defaultDesign = _availableDesigns[0];
                 try
                 {
-                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, defaultDesign);
+                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, previewDesign);
                     if (!string.IsNullOrEmpty(previewPath))
                     {
                         OnPropertyChanged(nameof(PreviewImagePath));
@@ -492,12 +501,12 @@ namespace ChanoPhotoBooth.ViewModels
         private void ConfirmSelection()
         {
             // Generate initial preview before going to design selection
-            if (_availableDesigns.Count > 0)
+            var previewDesign = SelectedDesign ?? _availableDesigns.FirstOrDefault();
+            if (previewDesign != null)
             {
-                var defaultDesign = _availableDesigns[0];
                 try
                 {
-                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, defaultDesign);
+                    var previewPath = _compositionService.CreatePreviewImage(_currentSession, previewDesign);
                     if (!string.IsNullOrEmpty(previewPath))
                     {
                         OnPropertyChanged(nameof(PreviewImagePath));
