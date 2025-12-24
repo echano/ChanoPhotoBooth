@@ -201,8 +201,10 @@ namespace ChanoPhotoBooth.Services
                     // Set save target to host (computer) - CRITICAL for download events
                     if (fixedMovie == 0)
                     {
-                        uint saveTo = (uint)EDSDK.EdsSaveTo.Host;
-                        Logger.Log($"[Init] Setting SaveTo to Host (value: {saveTo})...");
+                        // Prefer saving to both camera card and host. This preserves a copy on the card
+                        // (for manual recovery) while still enabling host-side download events.
+                        uint saveTo = (uint)EDSDK.EdsSaveTo.Both;
+                        Logger.Log($"[Init] Setting SaveTo to Both (value: {saveTo})...");
                         err = EDSDK.EdsSetPropertyData(_camera, EDSDK.PropID_SaveTo, 0, sizeof(uint), saveTo);
                         if (err != EDSDK.EDS_ERR_OK)
                         {
@@ -220,13 +222,13 @@ namespace ChanoPhotoBooth.Services
                             uint verifyErr = EDSDK.EdsGetPropertyData(_camera, EDSDK.PropID_SaveTo, 0, out verifySaveTo);
                             if (verifyErr == EDSDK.EDS_ERR_OK)
                             {
-                                Logger.Log($"[Init] Verified SaveTo value: {verifySaveTo} (expected {saveTo})");
-                                if (verifySaveTo != saveTo)
+                            Logger.Log($"[Init] Verified SaveTo value: {verifySaveTo} (expected {saveTo})");
+                            if (verifySaveTo != saveTo)
+                            {
+                                Logger.Log($"[Init] WARNING: SaveTo value mismatch! Retrying...");
+                                err = EDSDK.EdsSetPropertyData(_camera, EDSDK.PropID_SaveTo, 0, sizeof(uint), saveTo);
+                                if (err == EDSDK.EDS_ERR_OK)
                                 {
-                                    Logger.Log($"[Init] WARNING: SaveTo value mismatch! Retrying...");
-                                    err = EDSDK.EdsSetPropertyData(_camera, EDSDK.PropID_SaveTo, 0, sizeof(uint), saveTo);
-                                    if (err == EDSDK.EDS_ERR_OK)
-                                    {
                                         Logger.Log("[Init] SaveTo set again successfully");
                                     }
                                 }
@@ -623,19 +625,19 @@ namespace ChanoPhotoBooth.Services
                     Logger.Log($"[Capture] Cleared {permitsCleared} existing semaphore permit(s)");
                 }
 
-                // Verify SaveTo is still set to Host before capturing
+                // Verify SaveTo is still set to Both before capturing
                 uint currentSaveTo = 0;
                 uint getErr = EDSDK.EdsGetPropertyData(_camera, EDSDK.PropID_SaveTo, 0, out currentSaveTo);
                 if (getErr == EDSDK.EDS_ERR_OK)
                 {
-                    Logger.Log($"[Capture] Current SaveTo value: {currentSaveTo} (expected 2 for Host)");
-                    if (currentSaveTo != (uint)EDSDK.EdsSaveTo.Host)
+                    Logger.Log($"[Capture] Current SaveTo value: {currentSaveTo} (expected 3 for Both)");
+                    if (currentSaveTo != (uint)EDSDK.EdsSaveTo.Both)
                     {
-                        Logger.Log("[Capture] WARNING: SaveTo is not set to Host! Setting it now...");
-                        uint setErr = EDSDK.EdsSetPropertyData(_camera, EDSDK.PropID_SaveTo, 0, sizeof(uint), (uint)EDSDK.EdsSaveTo.Host);
+                        Logger.Log("[Capture] WARNING: SaveTo is not set to Both! Setting it now...");
+                        uint setErr = EDSDK.EdsSetPropertyData(_camera, EDSDK.PropID_SaveTo, 0, sizeof(uint), (uint)EDSDK.EdsSaveTo.Both);
                         if (setErr == EDSDK.EDS_ERR_OK)
                         {
-                            Logger.Log("[Capture] SaveTo reset to Host successfully");
+                            Logger.Log("[Capture] SaveTo reset to Both successfully");
                             
                             // Re-set Capacity after changing SaveTo (as per Stack Overflow reference)
                             EDSDK.EdsCapacity capacity;
@@ -1022,7 +1024,7 @@ namespace ChanoPhotoBooth.Services
                     err = EDSDK.EdsGetChildAtIndex(_camera, volIndex, out volume);
                     if (err != EDSDK.EDS_ERR_OK)
                         continue;
-                    
+
                     // Get DCIM folder (standard camera folder)
                     int folderCount = 0;
                     err = EDSDK.EdsGetChildCount(volume, out folderCount);
@@ -1031,58 +1033,78 @@ namespace ChanoPhotoBooth.Services
                         EDSDK.EdsRelease(volume);
                         continue;
                     }
-                    
+
                     for (int folderIndex = 0; folderIndex < folderCount; folderIndex++)
                     {
                         IntPtr folder = IntPtr.Zero;
                         err = EDSDK.EdsGetChildAtIndex(volume, folderIndex, out folder);
                         if (err != EDSDK.EDS_ERR_OK)
                             continue;
-                        
+
                         EDSDK.EdsDirectoryItemInfo folderInfo;
                         err = EDSDK.EdsGetDirectoryItemInfo(folder, out folderInfo);
                         if (err == EDSDK.EDS_ERR_OK && folderInfo.szFileName == "DCIM")
                         {
-                            // Enumerate files in DCIM folder
-                            int fileCount = 0;
-                            err = EDSDK.EdsGetChildCount(folder, out fileCount);
+                            // Enumerate subfolders (e.g., 100CANON) and their files since files are stored two levels deep
+                            int dcimChildCount = 0;
+                            err = EDSDK.EdsGetChildCount(folder, out dcimChildCount);
                             if (err == EDSDK.EDS_ERR_OK)
                             {
-                                Logger.Log($"[Fallback] Found {fileCount} items in DCIM folder");
-                                
-                                // Check the last few files (newest are usually at the end)
-                                int startIndex = fileCount > 5 ? fileCount - 5 : 0;
-                                for (int fileIndex = startIndex; fileIndex < fileCount; fileIndex++)
+                                Logger.Log($"[Fallback] Found {dcimChildCount} items in DCIM folder");
+
+                                for (int dcimIndex = 0; dcimIndex < dcimChildCount; dcimIndex++)
                                 {
-                                    IntPtr fileItem = IntPtr.Zero;
-                                    err = EDSDK.EdsGetChildAtIndex(folder, fileIndex, out fileItem);
+                                    IntPtr subFolder = IntPtr.Zero;
+                                    err = EDSDK.EdsGetChildAtIndex(folder, dcimIndex, out subFolder);
                                     if (err != EDSDK.EDS_ERR_OK)
                                         continue;
-                                    
-                                    EDSDK.EdsDirectoryItemInfo fileInfo;
-                                    err = EDSDK.EdsGetDirectoryItemInfo(fileItem, out fileInfo);
-                                    if (err == EDSDK.EDS_ERR_OK && fileInfo.isFolder == 0)
+
+                                    EDSDK.EdsDirectoryItemInfo subFolderInfo;
+                                    err = EDSDK.EdsGetDirectoryItemInfo(subFolder, out subFolderInfo);
+                                    if (err == EDSDK.EDS_ERR_OK && subFolderInfo.isFolder != 0)
                                     {
-                                        // Check if this is newer
-                                        if (fileInfo.dateTime > newestDateTime)
+                                        // Traverse files within the subfolder
+                                        int fileCount = 0;
+                                        if (EDSDK.EdsGetChildCount(subFolder, out fileCount) == EDSDK.EDS_ERR_OK)
                                         {
-                                            // Release old file
-                                            if (newestFile != IntPtr.Zero)
+                                            int startIndex = fileCount > 5 ? fileCount - 5 : 0;
+                                            for (int fileIndex = startIndex; fileIndex < fileCount; fileIndex++)
                                             {
-                                                EDSDK.EdsRelease(newestFile);
+                                                IntPtr fileItem = IntPtr.Zero;
+                                                err = EDSDK.EdsGetChildAtIndex(subFolder, fileIndex, out fileItem);
+                                                if (err != EDSDK.EDS_ERR_OK)
+                                                    continue;
+
+                                                EDSDK.EdsDirectoryItemInfo fileInfo;
+                                                err = EDSDK.EdsGetDirectoryItemInfo(fileItem, out fileInfo);
+                                                if (err == EDSDK.EDS_ERR_OK && fileInfo.isFolder == 0)
+                                                {
+                                                    if (fileInfo.dateTime > newestDateTime)
+                                                    {
+                                                        if (newestFile != IntPtr.Zero)
+                                                        {
+                                                            EDSDK.EdsRelease(newestFile);
+                                                        }
+                                                        newestFile = fileItem;
+                                                        newestDateTime = fileInfo.dateTime;
+                                                        Logger.Log($"[Fallback] Found newer file: {fileInfo.szFileName}, DateTime: {fileInfo.dateTime}");
+                                                    }
+                                                    else
+                                                    {
+                                                        EDSDK.EdsRelease(fileItem);
+                                                    }
+                                                }
+                                                else
+                                                {
+                                                    EDSDK.EdsRelease(fileItem);
+                                                }
                                             }
-                                            newestFile = fileItem;
-                                            newestDateTime = fileInfo.dateTime;
-                                            Logger.Log($"[Fallback] Found newer file: {fileInfo.szFileName}, DateTime: {fileInfo.dateTime}");
-                                        }
-                                        else
-                                        {
-                                            EDSDK.EdsRelease(fileItem);
                                         }
                                     }
-                                    else
+
+                                    if (subFolder != IntPtr.Zero)
                                     {
-                                        EDSDK.EdsRelease(fileItem);
+                                        EDSDK.EdsRelease(subFolder);
                                     }
                                 }
                             }
