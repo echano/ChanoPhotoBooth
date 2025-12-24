@@ -2,6 +2,7 @@ using ChanoPhotoBooth.Models;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
