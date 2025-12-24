@@ -38,7 +38,40 @@ namespace ChanoPhotoBooth.Services
             GC.KeepAlive(_propertyEventHandler);
             GC.KeepAlive(_stateEventHandler);
         }
-        
+
+        private async Task<uint> SendCameraCommandWithRetryAsync(Func<uint> command, string description, int maxAttempts = 3, int delayMs = 200)
+        {
+            uint err = EDSDK.EDS_ERR_DEVICE_BUSY;
+
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
+            {
+                err = command();
+
+                if (err == EDSDK.EDS_ERR_OK)
+                {
+                    return err;
+                }
+
+                if (err != EDSDK.EDS_ERR_DEVICE_BUSY)
+                {
+                    Logger.Log($"[Capture] {description} command failed (attempt {attempt}/{maxAttempts}): {err}");
+                    return err;
+                }
+
+                if (attempt < maxAttempts)
+                {
+                    Logger.Log($"[Capture] {description} command busy (err: {err}) - retrying after {delayMs}ms (attempt {attempt}/{maxAttempts})...");
+                    await Task.Delay(delayMs);
+                }
+                else
+                {
+                    Logger.Log($"[Capture] {description} command still busy after {maxAttempts} attempts (err: {err})");
+                }
+            }
+
+            return err;
+        }
+
         // Photo download synchronization
         private readonly SemaphoreSlim _downloadSemaphore = new SemaphoreSlim(0, 1);
         private IntPtr _pendingDownloadItem = IntPtr.Zero;
@@ -641,24 +674,45 @@ namespace ChanoPhotoBooth.Services
                     }
                 }
 
-                // Take picture (press and release shutter)
-                Logger.Log("[Capture] Pressing shutter button...");
-                uint err = EDSDK.EdsSendCommand(_camera, EDSDK.CameraCommand_PressShutterButton, (int)EDSDK.EdsShutterButton.CameraCommand_ShutterButton_Completely);
-                if (err != EDSDK.EDS_ERR_OK && err != EDSDK.EDS_ERR_DEVICE_BUSY)
-                {
-                    Logger.Log($"[Capture] ERROR: Failed to press shutter: {err}");
-                    throw new InvalidOperationException($"Failed to press shutter: {err}");
-                }
-                Logger.Log($"[Capture] Shutter pressed (err: {err})");
+                // Trigger capture. Prefer the TakePicture command (sends the correct
+                // download events for SaveTo=Host) and fall back to shutter button
+                // presses if the camera rejects it. Retry on DEVICE_BUSY to avoid
+                // spuriously treating busy as success.
+                Logger.Log("[Capture] Sending TakePicture command...");
+                uint err = await SendCameraCommandWithRetryAsync(
+                    () => EDSDK.EdsSendCommand(_camera, EDSDK.CameraCommand_TakePicture, 0),
+                    "TakePicture");
 
-                Logger.Log("[Capture] Releasing shutter button...");
-                err = EDSDK.EdsSendCommand(_camera, EDSDK.CameraCommand_PressShutterButton, (int)EDSDK.EdsShutterButton.CameraCommand_ShutterButton_OFF);
-                if (err != EDSDK.EDS_ERR_OK && err != EDSDK.EDS_ERR_DEVICE_BUSY)
+                if (err != EDSDK.EDS_ERR_OK)
                 {
-                    Logger.Log($"[Capture] ERROR: Failed to release shutter: {err}");
-                    throw new InvalidOperationException($"Failed to release shutter: {err}");
+                    Logger.Log($"[Capture] TakePicture command failed or stayed busy ({err}). Falling back to shutter press/release...");
+
+                    Logger.Log("[Capture] Pressing shutter button...");
+                    err = await SendCameraCommandWithRetryAsync(
+                        () => EDSDK.EdsSendCommand(_camera, EDSDK.CameraCommand_PressShutterButton, (int)EDSDK.EdsShutterButton.CameraCommand_ShutterButton_Completely),
+                        "PressShutterButton_Completely");
+                    if (err != EDSDK.EDS_ERR_OK && err != EDSDK.EDS_ERR_DEVICE_BUSY)
+                    {
+                        Logger.Log($"[Capture] ERROR: Failed to press shutter: {err}");
+                        throw new InvalidOperationException($"Failed to press shutter: {err}");
+                    }
+                    Logger.Log($"[Capture] Shutter pressed (err: {err})");
+
+                    Logger.Log("[Capture] Releasing shutter button...");
+                    err = await SendCameraCommandWithRetryAsync(
+                        () => EDSDK.EdsSendCommand(_camera, EDSDK.CameraCommand_PressShutterButton, (int)EDSDK.EdsShutterButton.CameraCommand_ShutterButton_OFF),
+                        "PressShutterButton_OFF");
+                    if (err != EDSDK.EDS_ERR_OK && err != EDSDK.EDS_ERR_DEVICE_BUSY)
+                    {
+                        Logger.Log($"[Capture] ERROR: Failed to release shutter: {err}");
+                        throw new InvalidOperationException($"Failed to release shutter: {err}");
+                    }
+                    Logger.Log($"[Capture] Shutter released (err: {err})");
                 }
-                Logger.Log($"[Capture] Shutter released (err: {err})");
+                else
+                {
+                    Logger.Log($"[Capture] TakePicture command accepted (err: {err})");
+                }
 
                 // Keep delegates alive (prevent GC)
                 KeepDelegatesAlive();
@@ -666,14 +720,14 @@ namespace ChanoPhotoBooth.Services
                 // Give camera time to process the capture before waiting for event
                 // The camera needs time to create the directory item and send the event
                 // Use Task.Delay instead of Thread.Sleep to allow message loop processing on UI thread
-                await Task.Delay(200);
-                Logger.Log("[Capture] Waited 200ms after shutter release, now waiting for download event...");
+                await Task.Delay(300);
+                Logger.Log("[Capture] Waited 300ms after capture, now waiting for download event...");
                 
                 // Keep delegates alive again before waiting
                 KeepDelegatesAlive();
 
                 // Wait for download event (with timeout)
-                Logger.Log("[Capture] Waiting for download event (timeout: 3 seconds)...");
+                Logger.Log("[Capture] Waiting for download event (timeout: 5 seconds)...");
                 Logger.Log($"[Capture] Semaphore state before wait - Count: {_downloadSemaphore.CurrentCount}, PendingItem: {_pendingDownloadItem}");
                 
                 // CRITICAL: Use async wait that allows Windows message loop to process events
@@ -683,7 +737,7 @@ namespace ChanoPhotoBooth.Services
                 try
                 {
                     // Use WaitAsync with timeout - this allows the UI thread to continue processing messages
-                    downloadStarted = await _downloadSemaphore.WaitAsync(TimeSpan.FromSeconds(3));
+                    downloadStarted = await _downloadSemaphore.WaitAsync(TimeSpan.FromSeconds(5));
                     Logger.Log($"[Capture] Semaphore wait completed. Result: {downloadStarted}");
                 }
                 catch (Exception semEx)
