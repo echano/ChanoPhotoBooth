@@ -1,4 +1,5 @@
 using ChanoPhotoBooth.Models;
+using SixLabors.ImageSharp;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -73,12 +74,69 @@ namespace ChanoPhotoBooth.Services
                     // Only include designs matching the requested format
                     if (design.Format == format)
                     {
+                        EnsureDefaults(design);
                         designs.Add(design);
                     }
                 }
             }
 
             return designs;
+        }
+
+        private void EnsureDefaults(Design design)
+        {
+            try
+            {
+                using var image = Image.Load(design.FilePath);
+
+                if (design.OutputWidth <= 0 || design.OutputHeight <= 0)
+                {
+                    design.OutputWidth = image.Width;
+                    design.OutputHeight = image.Height;
+                }
+
+                if (design.Slots == null || design.Slots.Count == 0)
+                {
+                    // Default to four evenly spaced vertical slots (K-photo-booth style)
+                    design.Slots = BuildDefaultSlots(design.OutputWidth, design.OutputHeight);
+                }
+            }
+            catch
+            {
+                // If we can't read the image, fall back to a standard 4x6 layout
+                if (design.OutputWidth <= 0) design.OutputWidth = 1200;
+                if (design.OutputHeight <= 0) design.OutputHeight = 1800;
+                if (design.Slots == null || design.Slots.Count == 0)
+                {
+                    design.Slots = BuildDefaultSlots(design.OutputWidth, design.OutputHeight);
+                }
+            }
+        }
+
+        private List<PhotoSlot> BuildDefaultSlots(int width, int height)
+        {
+            var slots = new List<PhotoSlot>();
+
+            // Leave a small margin and evenly distribute four slots vertically
+            var horizontalMargin = (int)(width * 0.05);
+            var gap = (int)(height * 0.02);
+            var availableHeight = height - gap * 5; // top + 3 internal + bottom gap
+            var slotHeight = availableHeight / 4;
+            var slotWidth = width - horizontalMargin * 2;
+
+            for (int i = 0; i < 4; i++)
+            {
+                var y = gap * (i + 1) + slotHeight * i;
+                slots.Add(new PhotoSlot
+                {
+                    X = horizontalMargin,
+                    Y = y,
+                    Width = slotWidth,
+                    Height = slotHeight
+                });
+            }
+
+            return slots;
         }
 
         private class DesignMetadata
