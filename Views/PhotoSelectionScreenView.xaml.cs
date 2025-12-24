@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using ChanoPhotoBooth.Models;
 using ChanoPhotoBooth.ViewModels;
 
 namespace ChanoPhotoBooth.Views
@@ -25,10 +26,11 @@ namespace ChanoPhotoBooth.Views
 
         private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(_viewModel.SelectedIndices) || 
+            if (e.PropertyName == nameof(_viewModel.SelectedIndices) ||
                 e.PropertyName == nameof(_viewModel.SelectedSlotIndex) ||
                 e.PropertyName == nameof(_viewModel.CapturedPhotos) ||
-                e.PropertyName == nameof(_viewModel.PreviewImagePath))
+                e.PropertyName == nameof(_viewModel.PreviewImagePath) ||
+                e.PropertyName == nameof(_viewModel.SelectedDesign))
             {
                 UpdateSlotDisplay();
                 UpdatePhotoDisplay();
@@ -120,30 +122,64 @@ namespace ChanoPhotoBooth.Views
 
         private void PreviewImage_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            // Calculate which slot was clicked based on mouse position
-            // This is approximate - in a real implementation, you'd need to calculate
-            // based on the actual slot positions in the design template
-            if (sender is Image image)
+            if (sender is not Image image)
+                return;
+
+            var position = e.GetPosition(image);
+            var slotIndex = GetSlotIndexFromClick(position, image.RenderSize);
+
+            if (slotIndex >= 0)
             {
-                var position = e.GetPosition(image);
-                var normalizedX = position.X / image.ActualWidth;
-                var normalizedY = position.Y / image.ActualHeight;
-                
-                // Approximate slot positions (assuming 4 slots arranged vertically)
-                // Slot 0: top, Slot 1: second, Slot 2: third, Slot 3: bottom
-                int slotIndex = -1;
-                if (normalizedY < 0.25)
-                    slotIndex = 0;
-                else if (normalizedY < 0.5)
-                    slotIndex = 1;
-                else if (normalizedY < 0.75)
-                    slotIndex = 2;
-                else
-                    slotIndex = 3;
-                
                 _viewModel.SelectSlotForReplacement(slotIndex);
                 UpdateSlotDisplay();
             }
+        }
+
+        private int GetSlotIndexFromClick(Point clickPosition, Size renderSize)
+        {
+            var design = _viewModel.SelectedDesign;
+            if (design?.Slots == null || design.Slots.Count == 0)
+            {
+                return -1;
+            }
+
+            var designWidth = design.OutputWidth;
+            var designHeight = design.OutputHeight;
+
+            if (designWidth <= 0 || designHeight <= 0 || renderSize.Width <= 0 || renderSize.Height <= 0)
+            {
+                return -1;
+            }
+
+            // Maintain aspect ratio the same way the Image control does
+            double scale = Math.Min(renderSize.Width / designWidth, renderSize.Height / designHeight);
+            double displayWidth = designWidth * scale;
+            double displayHeight = designHeight * scale;
+
+            // Centered letterboxing offsets
+            double offsetX = (renderSize.Width - displayWidth) / 2;
+            double offsetY = (renderSize.Height - displayHeight) / 2;
+
+            // Translate click to design coordinates
+            double designX = (clickPosition.X - offsetX) / scale;
+            double designY = (clickPosition.Y - offsetY) / scale;
+
+            if (designX < 0 || designY < 0 || designX > designWidth || designY > designHeight)
+            {
+                return -1;
+            }
+
+            for (int i = 0; i < design.Slots.Count; i++)
+            {
+                var slot = design.Slots[i];
+                if (designX >= slot.X && designX <= slot.X + slot.Width &&
+                    designY >= slot.Y && designY <= slot.Y + slot.Height)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
     }
 }
